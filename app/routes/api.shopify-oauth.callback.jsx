@@ -96,6 +96,23 @@ export const loader = async ({ request }) => {
       create: { shopDomain: domain, shopName: test.shopName || domain },
     });
 
+    // ── Create/update offline Session row ─────────────────────────────────
+    // Required by background processors (e.g. audit-processor's
+    // getValidOfflineSession) which load sessions directly from Prisma
+    // rather than going through authenticate.admin(). Without this row the
+    // On-Page Audit fails immediately with "No offline session for <shop>".
+    await prisma.session.upsert({
+      where: { id: `offline_${store.id}` },
+      update: { accessToken, shop: domain },
+      create: {
+        id: `offline_${store.id}`,
+        shop: domain,
+        state: "offline",
+        isOnline: false,
+        accessToken,
+      },
+    });
+
     // ── Register webhooks (fire-and-forget) ──────────────────────────────
     (async () => {
       try {
