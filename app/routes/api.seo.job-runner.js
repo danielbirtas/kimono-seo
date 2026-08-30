@@ -17,6 +17,10 @@ const TAXONOMY_BATCH  = 20;
 
 // Re-trigger self after a short delay (ms)
 const RETRIGGER_DELAY = 500;
+// RUNNING tasks become re-claimable after this. Must be > RETRIGGER_DELAY
+// so the self-trigger picks up the same job it just finished — otherwise the
+// chain dies after one batch when running without an external cron.
+const STALE_RUNNING_AFTER_MS = 30_000;
 
 function selfTrigger() {
   const url    = `${process.env.APP_URL}/api/seo/job-runner`;
@@ -33,7 +37,7 @@ export const loader = async ({ request }) => {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Atomic claim: SKIP LOCKED + prefer QUEUED, pick stale RUNNING (zombie) after 5 min.
+  // Atomic claim: SKIP LOCKED + prefer QUEUED, pick stale RUNNING (zombie) after STALE_RUNNING_AFTER_MS.
   // Two concurrent loaders will pick DIFFERENT jobs. No race window.
   const claimed = await prisma.$queryRaw`
     UPDATE "SeoJob"
@@ -47,7 +51,7 @@ export const loader = async ({ request }) => {
         type IN ('SYNC'::"JobType", 'EXTRACT'::"JobType", 'ENRICH'::"JobType", 'TAG'::"JobType", 'TAXONOMY'::"JobType")
         AND (
           status = 'QUEUED'::"JobStatus"
-          OR (status = 'RUNNING'::"JobStatus" AND "updatedAt" < NOW() - INTERVAL '5 minutes')
+          OR (status = 'RUNNING'::"JobStatus" AND "updatedAt" < NOW() - (INTERVAL '1 millisecond' * ${STALE_RUNNING_AFTER_MS}))
         )
       ORDER BY
         CASE WHEN status = 'QUEUED'::"JobStatus" THEN 0 ELSE 1 END,

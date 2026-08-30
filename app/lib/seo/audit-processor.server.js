@@ -39,15 +39,19 @@ Always write in Romanian. Follow Google SEO best practices.`;
 
 // ── BRAND SETTINGS ──
 export async function getBrandSettings(storeId) {
-  const settings = await prisma.seoSetting.findMany({
-    where: { storeId, key: { in: ["brand_name", "brand_separator", "brand_in_meta", "vision_enabled"] } },
-  });
+  const [settings, st] = await Promise.all([
+    prisma.seoSetting.findMany({
+      where: { storeId, key: { in: ["brand_name", "brand_separator", "brand_in_meta", "vision_enabled"] } },
+    }),
+    prisma.storeSettings.findUnique({ where: { storeId }, select: { aiLanguage: true } }),
+  ]);
   const map = Object.fromEntries(settings.map((s) => [s.key, s.value]));
   return {
     brandName:      map.brand_name      || "",
     separator:      map.brand_separator || "|",
     brandInMeta:    map.brand_in_meta   !== "false",
     visionEnabled:  map.vision_enabled  === "true",
+    language:       st?.aiLanguage      || "en",
   };
 }
 
@@ -736,9 +740,9 @@ CRITICAL REQUIREMENTS:
 - After appending "${brandSuffix}" total must be 55-65 chars
 - metaDesc (CU diacritice): EXACTLY 155-165 chars — count every character
 - USE the top keyword from SEO research as PRIMARY keyword in metaTitle (first 30 chars)
-- ALL text must be 100% in Romanian — no English words
+- ALL text must be 100% in the store's content language (configured in StoreSettings.aiLanguage). Do not mix other languages.
 - Extract concrete specs from product description above
-- Alt text: 90-125 chars per image, cu diacritice, UNIC per imagine`;
+- Alt text: 90-125 chars per image, descriptive and unique per imagine`;
 
   const controller = new AbortController();
   const timeout    = setTimeout(() => controller.abort(), 60000); // 60s — covers retries
